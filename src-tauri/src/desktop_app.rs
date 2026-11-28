@@ -199,6 +199,30 @@ fn request_rounded_corners(window: &WebviewWindow) -> Result<()> {
     crate::platform::apply_native_rounded_corners(window)
 }
 
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos", test)), allow(dead_code))]
+fn configure_platform_main_window(main: &mut tauri::utils::config::WindowConfig) {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        // Both the native window surface and WebKit backing must be transparent;
+        // an opaque native background fills the CSS-rounded corners back in.
+        main.transparent = true;
+        main.background_color = Some(tauri::window::Color(0, 0, 0, 0));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        // Start hidden so tao calls `set_decorated(false)` before the GTK
+        // window is ever realized or mapped. Otherwise tao maps the RGBA
+        // window while decorated=true, causing GNOME Mutter/XWayland to
+        // leave `_MUTTER_NEEDS_FRAME=1` / orphaned `mutter-x11-frames` or
+        // stale `_NET_FRAME_EXTENTS` so clicks fall through to the window
+        // underneath and drop OpenKeylet behind other windows.
+        // `RunEvent::Ready` shows and focuses the window after setup.
+        main.visible = false;
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = main;
+}
+
 pub fn run_gui() -> Result<()> {
     let context = tauri::generate_context!();
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -211,10 +235,7 @@ pub fn run_gui() -> Result<()> {
             .iter_mut()
             .find(|window| window.label == "main")
             .context("Main window configuration not found")?;
-        // Both the native window surface and WebKit backing must be transparent;
-        // an opaque native background fills the CSS-rounded corners back in.
-        main.transparent = true;
-        main.background_color = Some(tauri::window::Color(0, 0, 0, 0));
+        configure_platform_main_window(main);
         context
     };
     let data_dir = app_data_dir()?;

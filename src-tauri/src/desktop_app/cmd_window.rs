@@ -148,6 +148,21 @@ pub(crate) fn show_main_window(app: &AppHandle) {
             });
         }
         let _ = window.set_focus();
+        #[cfg(target_os = "linux")]
+        {
+            // On Linux, `window.show()` queues `WindowRequest::Visible(true)` on
+            // the GTK main loop asynchronously, whereas `window.set_focus()`
+            // returns early if `gtk_window.get_visible()` is still false. Re-focus
+            // and sync the tray on idle once GTK has mapped the window.
+            let focus_window = window.clone();
+            let _ = window.run_on_main_thread(move || {
+                glib::idle_add_local_full(glib::Priority::DEFAULT_IDLE, move || {
+                    let _ = focus_window.set_focus();
+                    schedule_tray_refresh(focus_window.app_handle());
+                    glib::ControlFlow::Break
+                });
+            });
+        }
     }
     schedule_tray_refresh(app);
 }

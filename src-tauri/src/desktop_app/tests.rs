@@ -1,6 +1,6 @@
 use super::{
-    OwnerSession, is_valid_chrome_profile_dir, parse_chrome_profiles_from_local_state,
-    scrub_locked_app_state, should_hide_on_close,
+    OwnerSession, configure_platform_main_window, is_valid_chrome_profile_dir,
+    parse_chrome_profiles_from_local_state, scrub_locked_app_state, should_hide_on_close,
 };
 use crate::{
     model::{BrowserBridgeState, ConnectionInput, NewActivity, SettingsPatch},
@@ -154,4 +154,38 @@ fn chrome_profile_parser_filters_invalid_and_sorts_last_used_first() {
     assert!(!is_valid_chrome_profile_dir("--evil"));
     assert!(!is_valid_chrome_profile_dir("../Profile 1"));
     assert!(!is_valid_chrome_profile_dir("System Profile"));
+}
+
+#[test]
+fn platform_main_window_configuration_keeps_linux_window_hidden_until_undecorated() {
+    let mut main = tauri::utils::config::WindowConfig {
+        label: "main".to_owned(),
+        decorations: false,
+        transparent: false,
+        visible: true,
+        ..Default::default()
+    };
+
+    configure_platform_main_window(&mut main);
+
+    #[cfg(target_os = "linux")]
+    {
+        assert!(main.transparent);
+        assert_eq!(main.background_color, Some(tauri::window::Color(0, 0, 0, 0)));
+        assert!(
+            !main.visible,
+            "Linux main window must stay hidden until tao applies set_decorated(false)"
+        );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        assert!(main.transparent);
+        assert_eq!(main.background_color, Some(tauri::window::Color(0, 0, 0, 0)));
+        assert!(main.visible);
+    }
+    #[cfg(windows)]
+    {
+        assert!(!main.transparent);
+        assert!(main.visible);
+    }
 }
