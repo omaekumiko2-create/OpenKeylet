@@ -321,26 +321,25 @@ find_existing_executable() {
     printf '%s' "$TARGET_EXE"
     return 0
   fi
+  if [[ "$EXPLICIT_INSTALL_DIR" -eq 0 && "$OS" == "Darwin" ]]; then
+    for candidate in \
+      "/Applications/OpenKeylet.app/Contents/MacOS/openkeylet" \
+      "${HOME}/Applications/OpenKeylet.app/Contents/MacOS/openkeylet"
+    do
+      if [[ -x "$candidate" ]]; then
+        printf '%s' "$candidate"
+        return 0
+      fi
+    done
+  fi
   if [[ "$UPDATE_ONLY" -eq 1 && "$EXPLICIT_INSTALL_DIR" -eq 0 ]]; then
     if have_cmd openkeylet; then
       command -v openkeylet
       return 0
     fi
-    if [[ "$OS" == "Darwin" ]]; then
-      for candidate in \
-        "/Applications/OpenKeylet.app/Contents/MacOS/openkeylet" \
-        "${HOME}/Applications/OpenKeylet.app/Contents/MacOS/openkeylet"
-      do
-        if [[ -x "$candidate" ]]; then
-          printf '%s' "$candidate"
-          return 0
-        fi
-      done
-    else
-      if [[ -x "${HOME}/.local/share/openkeylet/openkeylet" ]]; then
-        printf '%s' "${HOME}/.local/share/openkeylet/openkeylet"
-        return 0
-      fi
+    if [[ "$OS" != "Darwin" && -x "${HOME}/.local/share/openkeylet/openkeylet" ]]; then
+      printf '%s' "${HOME}/.local/share/openkeylet/openkeylet"
+      return 0
     fi
   fi
   return 1
@@ -405,9 +404,11 @@ run_post_install_setup() {
     if [[ "$NO_CONNECT" -eq 1 ]]; then
       setup_args+=(--no-connect-agents)
     fi
-    for client in "${CLIENTS[@]}"; do
-      setup_args+=(--client "$client")
-    done
+    if [[ ${#CLIENTS[@]} -gt 0 ]]; then
+      for client in "${CLIENTS[@]}"; do
+        setup_args+=(--client "$client")
+      done
+    fi
     if [[ "$SHORTCUT" -eq 1 ]]; then
       setup_args+=(--shortcut)
     fi
@@ -653,7 +654,7 @@ resolve_from_manifest_with_node() {
       String(asset.size || ""),
       String(asset.format || ""),
       "1"
-    ].join("\t"));
+    ].join("\t") + "\n");
   '
 }
 
@@ -667,15 +668,18 @@ resolve_from_manifest_with_python() {
 import json, os, re, urllib.parse
 with open(os.environ["OPENKEYLET_MANIFEST_FILE"], "r", encoding="utf-8") as fh:
     env = json.load(fh)
-if env.get("format") != os.environ["OPENKEYLET_ENVELOPE_FORMAT"]:
-    raise SystemExit(f"Unsupported manifest format: {env.get(\"format\")}")
+env_fmt = env.get("format")
+if env_fmt != os.environ["OPENKEYLET_ENVELOPE_FORMAT"]:
+    raise SystemExit("Unsupported manifest format: %s" % (env_fmt,))
 manifest = json.loads(env["payload"])
-if manifest.get("schemaVersion") != 1:
-    raise SystemExit(f"Unsupported schemaVersion: {manifest.get(\"schemaVersion\")}")
+schema_version = manifest.get("schemaVersion")
+if schema_version != 1:
+    raise SystemExit("Unsupported schemaVersion: %s" % (schema_version,))
 key = os.environ["OPENKEYLET_PLATFORM_KEY"]
 platforms = manifest.get("platforms") or {}
 if key not in platforms:
-    raise SystemExit(f"No published release archive for platform \"{key}\" (available: {\", \".join(sorted(platforms))})")
+    available = ", ".join(sorted(platforms))
+    raise SystemExit("No published release archive for platform \"%s\" (available: %s)" % (key, available))
 asset = platforms[key]
 url = str(asset["url"])
 official_prefix = os.environ["OPENKEYLET_OFFICIAL_PREFIX"]
@@ -686,11 +690,11 @@ if not url_ok and custom_url:
     cp = urllib.parse.urlparse(custom_url)
     url_ok = parsed.scheme in ("http", "https") and parsed.netloc == cp.netloc and parsed.scheme == cp.scheme
 if not url_ok:
-    raise SystemExit(f"Refusing asset URL outside official GitHub Releases: {url}")
+    raise SystemExit("Refusing asset URL outside official GitHub Releases: %s" % (url,))
 sha = str(asset.get("sha256", "")).lower()
 if not re.fullmatch(r"[0-9a-f]{64}", sha):
     raise SystemExit("Invalid SHA-256 in release manifest")
-print("\t".join([str(manifest.get("version", "")), url, sha, str(asset.get("size", "")), str(asset.get("format", "")), "0"]), end="")
+print("\t".join([str(manifest.get("version", "")), url, sha, str(asset.get("size", "")), str(asset.get("format", "")), "0"]))
 '
 }
 
@@ -726,12 +730,14 @@ resolve_from_sha256sums() {
 log "Checking OpenKeylet release metadata (${PLATFORM_KEY})..."
 if download_file "$MANIFEST_URL" "$MANIFEST_FILE" 2>/dev/null; then
   if have_cmd node; then
-    IFS=$'\t' read -r RELEASE_VERSION ASSET_URL ASSET_SHA256 ASSET_SIZE ASSET_FORMAT SIGNATURE_VERIFIED < <(resolve_from_manifest_with_node)
+    MANIFEST_TSV="$(resolve_from_manifest_with_node)"
+    IFS=$'\t' read -r RELEASE_VERSION ASSET_URL ASSET_SHA256 ASSET_SIZE ASSET_FORMAT SIGNATURE_VERIFIED <<<"$MANIFEST_TSV"
     log "Verified Ed25519 signature for OpenKeylet ${RELEASE_VERSION}."
   elif [[ "$REQUIRE_SIGNATURE" -eq 1 ]]; then
     die "--require-signature was requested, but Node.js is not installed to verify the Ed25519 manifest signature."
   elif have_cmd python3; then
-    IFS=$'\t' read -r RELEASE_VERSION ASSET_URL ASSET_SHA256 ASSET_SIZE ASSET_FORMAT SIGNATURE_VERIFIED < <(resolve_from_manifest_with_python)
+    MANIFEST_TSV="$(resolve_from_manifest_with_python)"
+    IFS=$'\t' read -r RELEASE_VERSION ASSET_URL ASSET_SHA256 ASSET_SIZE ASSET_FORMAT SIGNATURE_VERIFIED <<<"$MANIFEST_TSV"
     log "Parsed latest.json for OpenKeylet ${RELEASE_VERSION} (SHA-256 will be verified; built-in updater enforces Ed25519 for future updates)."
   elif [[ "$ALLOW_CUSTOM_ORIGIN" -eq 0 ]]; then
     resolve_from_sha256sums
