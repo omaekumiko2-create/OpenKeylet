@@ -21,6 +21,8 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use tokio::sync::Mutex;
 use url::Url;
 
