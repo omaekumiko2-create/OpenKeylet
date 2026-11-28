@@ -1,6 +1,6 @@
 [package]
 name = "openkeylet"
-version = "0.20.0"
+version = "0.20.1"
 description = "Local-first autonomous secret vault for AI agents"
 authors = ["OpenKeylet contributors"]
 license = "MIT"

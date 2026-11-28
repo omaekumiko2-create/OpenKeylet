@@ -1,6 +1,6 @@
 {
   "name": "openkeylet",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "private": true,
   "description": "OpenKeylet — the local-first autonomous secret vault for AI agents.",
   "scripts": {
