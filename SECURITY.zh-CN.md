@@ -2,7 +2,7 @@
 
 [English](SECURITY.md) · **简体中文**
 
-OpenKeylet 是一个按现状提供的开源本地全自动密钥仓库（不作任何形式的安全保障承诺），通过本地 stdio MCP 为 Agent 提供自动存密、生成与代执行能力。它**不是**用于抵御恶意攻击者的严谨密码保险库，而是为了在保证 Agent 操作**全自动、无缝、快速**的前提下，尽量减少明文因低级失误出现在模型上下文、API 中转站、终端历史或公开仓库中。
+OpenKeylet 是一个按现状提供的开源本地全自动密钥仓库（不含任何形式的安全担保），通过本地 stdio MCP 为你的 AI Agent 提供自动存密、生成与代执行能力。它**不是**用于抵御本地恶意攻击者的加固型隔离保险库，而是在让 Agent **全自动、无缝、快速**完成日常凭据操作的前提下，尽量避免明文意外泄露进模型上下文、API 中转站、终端历史或公开仓库。
 
 ## 安全目标
 
@@ -16,7 +16,7 @@ OpenKeylet 是一个按现状提供的开源本地全自动密钥仓库（不作
 
 每个模块的 **Agent visible** 开关是一项披露决定。启用后，`items_search` 包含该模块的 `value`，此值可能进入 Agent 上下文及模型提供方日志。TOTP 模块可见时，OpenKeylet 只返回当前六位验证码，绝不返回永久 TOTP 种子。
 
-需要留在 Agent 上下文之外的值，不应启用 Agent 可见性。该开关与模块能否被 OpenKeylet 用于填写、SSH 或 API 操作是独立的。
+如果你不希望某个值进入 Agent 上下文，请不要开启它的 **Agent visible** 开关。该开关与模块能否被 OpenKeylet 用于填写、SSH 或 API 操作是相互独立的。
 
 ## OpenKeylet 不防御的情况
 
@@ -35,7 +35,7 @@ MCP 工具注解只是描述性提示。OpenKeylet 在 Rust 后端执行实际�
 
 ## 操作边界
 
-OpenKeylet 的 MCP 工具，尤其是 `terminal_*`、`ssh_*`、`http_send` 和 `secret_write_file`，以桌面用户的权限在 OpenKeylet 进程内运行。它们不受 Agent 客户端对自身 shell 施加的任何沙箱或命令审批机制约束，且即使不涉及任何条目，`terminal_run` 也能执行。请在 Agent 客户端中为这些工具保留逐次审批，不要一键放行整个 OpenKeylet 服务。
+OpenKeylet 的 MCP 工具，尤其是 `terminal_*`、`ssh_*`、`http_send` 和 `secret_write_file`，以你当前桌面用户的权限在 OpenKeylet 进程内运行。它们不受 Agent 客户端对自身 shell 施加的任何沙箱或命令审批机制约束，且即使不涉及任何条目，`terminal_run` 也能执行。请在 Agent 客户端中为这些工具保留逐次审批，不要一键放行整个 OpenKeylet 服务。
 
 ### 浏览器与桌面填写
 
@@ -105,4 +105,4 @@ OpenKeylet 直接通过 GitHub Releases 的固定地址（`https://github.com/om
 
 ## 漏洞报告
 
-通过 GitHub Security Advisories 私密报告疑似漏洞。不要包含真实凭据、Vault 文件、备份、主密钥文件、API 响应、终端输出或敏感本地路径。
+请通过 GitHub Security Advisories 私密报告疑似漏洞，请勿在报告中包含真实凭据、Vault 文件、备份、主密钥文件、API 响应、终端输出或敏感本地路径。

@@ -23,6 +23,7 @@ CLIENTS=()
 SHORTCUT=0
 AUTOSTART=0
 LAUNCH=0
+NO_LAUNCH=0
 NO_PATH=0
 REQUIRE_SIGNATURE=0
 JSON_OUTPUT=0
@@ -49,7 +50,8 @@ Options:
   --client <id>         Connect only specific agent client(s) (repeatable)
   --shortcut            Create a desktop shortcut (Linux GUI)
   --autostart           Enable launch at login (desktop builds)
-  --launch              Launch desktop GUI after install/update
+  --launch              Launch desktop GUI after install/update (default on interactive desktop installs)
+  --no-launch           Do not open desktop GUI after install/update
   --no-path             Do not update shell profile PATH entries
   --require-signature   Fail if Ed25519 manifest signature cannot be verified
   --json                Emit machine-readable JSON summary to stdout
@@ -124,6 +126,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --launch)
       LAUNCH=1
+      shift
+      ;;
+    --no-launch)
+      NO_LAUNCH=1
       shift
       ;;
     --no-path)
@@ -340,8 +346,60 @@ find_existing_executable() {
   return 1
 }
 
+can_launch_gui() {
+  if [[ "$OS" == "Darwin" ]]; then
+    return 0
+  fi
+  if [[ "$PLATFORM_KEY" == *-gui && ( -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ) ]]; then
+    return 0
+  fi
+  return 1
+}
+
+should_launch_gui() {
+  if [[ "$NO_LAUNCH" -eq 1 ]]; then
+    return 1
+  fi
+  if [[ "$LAUNCH" -eq 1 ]]; then
+    return 0
+  fi
+  if [[ "$UPDATE_ONLY" -eq 1 || "$JSON_OUTPUT" -eq 1 ]]; then
+    return 1
+  fi
+  if [[ "${CI:-}" == "1" || "${CI:-}" == "true" || "${OPENKEYLET_NO_LAUNCH:-}" == "1" || "${OPENKEYLET_NO_LAUNCH:-}" == "true" ]]; then
+    return 1
+  fi
+  can_launch_gui
+}
+
+launch_gui_fallback() {
+  local exe="$1"
+  if ! can_launch_gui; then
+    return 1
+  fi
+  if [[ "$OS" == "Darwin" ]]; then
+    local app_bundle=""
+    if [[ "$exe" == *.app/Contents/MacOS/* ]]; then
+      app_bundle="${exe%/Contents/MacOS/*}"
+    elif [[ -d "${INSTALL_DIR}/OpenKeylet.app" ]]; then
+      app_bundle="${INSTALL_DIR}/OpenKeylet.app"
+    fi
+    if [[ -n "$app_bundle" && -d "$app_bundle" ]]; then
+      /usr/bin/open -a "$app_bundle" >/dev/null 2>&1 && return 0
+    fi
+  fi
+  nohup "$exe" gui >/dev/null 2>&1 </dev/null &
+  disown >/dev/null 2>&1 || true
+  return 0
+}
+
 run_post_install_setup() {
   local exe="$1"
+  local want_launch=0
+  if should_launch_gui; then
+    want_launch=1
+  fi
+
   if "$exe" setup --help >/dev/null 2>&1; then
     local setup_args=(setup)
     if [[ "$NO_CONNECT" -eq 1 ]]; then
@@ -356,7 +414,7 @@ run_post_install_setup() {
     if [[ "$AUTOSTART" -eq 1 ]]; then
       setup_args+=(--autostart)
     fi
-    if [[ "$LAUNCH" -eq 1 ]]; then
+    if [[ "$want_launch" -eq 1 ]]; then
       setup_args+=(--launch)
     fi
     if [[ "$JSON_OUTPUT" -eq 1 ]]; then
@@ -366,14 +424,24 @@ run_post_install_setup() {
     return $?
   fi
 
+  local gui_launched="false"
+  if [[ "$want_launch" -eq 1 ]]; then
+    if launch_gui_fallback "$exe"; then
+      gui_launched="true"
+    fi
+  fi
+
   # Fallback for older pinned releases that predate `openkeylet setup`.
   local ver
   ver="$("$exe" --version 2>/dev/null || echo "unknown")"
   if [[ "$JSON_OUTPUT" -eq 1 ]]; then
-    printf '{"installed":true,"version":"%s","platform":"%s","executable":"%s","note":"Installed release predates openkeylet setup; connect agents via GUI or openkeylet config stdio-json."}\n' \
-      "$(json_escape "$ver")" "$(json_escape "$PLATFORM_KEY")" "$(json_escape "$exe")"
+    printf '{"installed":true,"version":"%s","platform":"%s","executable":"%s","guiLaunched":%s,"note":"Installed release predates openkeylet setup; connect agents via GUI or openkeylet config stdio-json."}\n' \
+      "$(json_escape "$ver")" "$(json_escape "$PLATFORM_KEY")" "$(json_escape "$exe")" "$gui_launched"
   else
     log "Installed ${ver} at ${exe}."
+    if [[ "$gui_launched" == "true" ]]; then
+      log "Opened OpenKeylet on your desktop."
+    fi
     log "Note: This version predates 'openkeylet setup'. Open OpenKeylet -> SYSTEM -> MCP / 02 to connect your agent, or run: ${exe} config stdio-json"
   fi
   return 0
@@ -396,11 +464,16 @@ try_builtin_update() {
     supports_relaunch=1
   fi
 
+  local want_update_relaunch=0
+  if [[ "$UPDATE_ONLY" -eq 1 ]] && should_launch_gui; then
+    want_update_relaunch=1
+  fi
+
   local args=(update install)
   if [[ "$UPDATE_ONLY" -eq 1 && "$JSON_OUTPUT" -eq 1 && "$supports_json" -eq 1 ]]; then
     args+=(--json)
   fi
-  if [[ "$LAUNCH" -eq 1 && "$supports_relaunch" -eq 1 ]]; then
+  if [[ "$want_update_relaunch" -eq 1 && "$supports_relaunch" -eq 1 ]]; then
     args+=(--relaunch)
   fi
 
@@ -408,6 +481,12 @@ try_builtin_update() {
   local err_file="${WORK_DIR}/builtin-update.err"
   if "$exe" "${args[@]}" >"$out_file" 2>"$err_file"; then
     if [[ "$UPDATE_ONLY" -eq 1 ]]; then
+      local fallback_launched="false"
+      if [[ "$want_update_relaunch" -eq 1 && "$supports_relaunch" -eq 0 ]]; then
+        if launch_gui_fallback "$exe"; then
+          fallback_launched="true"
+        fi
+      fi
       if [[ "$supports_json" -eq 0 ]]; then
         local already_up_to_date=0
         if grep -qi 'already up to date' "$out_file" 2>/dev/null; then
@@ -422,14 +501,17 @@ try_builtin_update() {
           local new_ver
           new_ver="$("$exe" --version 2>/dev/null || echo "unknown")"
           if [[ "$already_up_to_date" -eq 1 ]]; then
-            printf '{"updated":false,"alreadyUpToDate":true,"method":"builtin","version":"%s","executable":"%s","restartRequired":false}\n' \
-              "$(json_escape "$new_ver")" "$(json_escape "$exe")"
+            printf '{"updated":false,"alreadyUpToDate":true,"method":"builtin","version":"%s","executable":"%s","relaunchRequested":%s,"restartRequired":false}\n' \
+              "$(json_escape "$new_ver")" "$(json_escape "$exe")" "$fallback_launched"
           else
-            printf '{"updated":true,"alreadyUpToDate":false,"method":"builtin","version":"%s","executable":"%s","restartRequired":true}\n' \
-              "$(json_escape "$new_ver")" "$(json_escape "$exe")"
+            printf '{"updated":true,"alreadyUpToDate":false,"method":"builtin","version":"%s","executable":"%s","relaunchRequested":%s,"restartRequired":true}\n' \
+              "$(json_escape "$new_ver")" "$(json_escape "$exe")" "$fallback_launched"
           fi
         else
           cat "$out_file"
+          if [[ "$fallback_launched" == "true" ]]; then
+            log "Opened OpenKeylet on your desktop."
+          fi
           if [[ -n "$sync_out" ]]; then
             log "Synced connected AI agent rules."
           fi

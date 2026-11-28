@@ -14,8 +14,48 @@ import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+
+async function waitForGuiDescriptor(vaultDir, timeoutMs = 10_000) {
+  const descriptorPath = path.join(vaultDir, "gui-instance.json");
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (fs.existsSync(descriptorPath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(descriptorPath, "utf8"));
+        if (parsed && typeof parsed.port === "number" && typeof parsed.token === "string") {
+          return parsed;
+        }
+      } catch {
+        // Descriptor still being written atomically; retry briefly.
+      }
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return null;
+}
+
+async function shutdownGuiDescriptor(descriptor, vaultDir) {
+  if (!descriptor) return;
+  await new Promise((resolve) => {
+    const socket = net.createConnection({ host: "127.0.0.1", port: descriptor.port }, () => {
+      socket.end(descriptor.token);
+    });
+    socket.on("close", resolve);
+    socket.on("error", resolve);
+    setTimeout(() => {
+      socket.destroy();
+      resolve();
+    }, 2000);
+  });
+  const descriptorPath = path.join(vaultDir, "gui-instance.json");
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && fs.existsSync(descriptorPath)) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
 
 function runAsync(command, args, options = {}) {
   return new Promise((resolve, reject) => {
@@ -240,7 +280,17 @@ try {
     assert.equal(path.resolve(setupReport.executable), path.resolve(path.join(installDir, "openkeylet.exe")));
     assert.equal(path.resolve(setupReport.browserExtensionPath), path.resolve(path.join(installDir, "browser-extension")));
     assert.equal(path.resolve(setupReport.dataDir), path.resolve(vaultDir));
+    assert.equal(setupReport.guiLaunched, false, "-Json without -Launch must not auto-launch GUI");
     console.log("PASS: install.ps1 fresh install + Ed25519 verification + openkeylet setup --json");
+
+    // Verify new CLI open / gui --detach help flags on the installed binary.
+    const installedExe = path.join(installDir, "openkeylet.exe");
+    const openHelp = await runAsync(installedExe, ["open", "--help"], { env: baseEnv });
+    assert.equal(openHelp.status, 0, `openkeylet open --help failed: ${openHelp.stderr}`);
+    const guiHelp = await runAsync(installedExe, ["gui", "--help"], { env: baseEnv });
+    assert.equal(guiHelp.status, 0, `openkeylet gui --help failed: ${guiHelp.stderr}`);
+    assert.ok(guiHelp.stdout.includes("--detach"), `Expected --detach in gui --help, got:\n${guiHelp.stdout}`);
+    console.log("PASS: installed binary exposes `openkeylet open` and `openkeylet gui --detach`");
 
     // Test C: Running `-Update -Json` delegates to built-in `openkeylet update install --json` cleanly!
     const updateRun = await runAsync(
@@ -271,9 +321,89 @@ try {
     assert.equal(updateReport.signatureVerified, true);
     assert.equal(fs.existsSync(path.join(vaultDir, "updates", "pending-update.json")), false, "pending-update.json must be cleared after update");
     console.log("PASS: install.ps1 -Update delegates to built-in Ed25519 updater with zero conflict");
+
+    // Test D: Non-JSON install with `-NoLaunch` must NOT launch the desktop GUI.
+    const noLaunchVault = path.join(tmpRoot, "vault-nolaunch");
+    const noLaunchInstallDir = path.join(tmpRoot, "installed-nolaunch");
+    const noLaunchEnv = { ...baseEnv, OPENKEYLET_DATA_DIR: noLaunchVault };
+    delete noLaunchEnv.CI;
+    delete noLaunchEnv.OPENKEYLET_NO_LAUNCH;
+    const noLaunchRun = await runAsync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        installPs1,
+        "-InstallDir",
+        noLaunchInstallDir,
+        "-NoConnect",
+        "-NoPath",
+        "-NoLaunch",
+        "-RequireSignature",
+      ],
+      { env: noLaunchEnv },
+    );
+    assert.equal(noLaunchRun.status, 0, `-NoLaunch install failed:\nstdout: ${noLaunchRun.stdout}\nstderr: ${noLaunchRun.stderr}`);
+    assert.equal(fs.existsSync(path.join(noLaunchVault, "gui-instance.json")), false, "-NoLaunch must not open desktop GUI");
+    console.log("PASS: install.ps1 -NoLaunch suppresses desktop GUI launch");
+
+    // Test E: Direct `openkeylet open` launches real desktop GUI without blocking the terminal (skipped if headless/CI).
+    const isCi = process.env.CI === "1" || process.env.CI === "true";
+    if (!isCi) {
+      const openVault = path.join(tmpRoot, "vault-open");
+      const openEnv = { ...baseEnv, OPENKEYLET_DATA_DIR: openVault };
+      delete openEnv.OPENKEYLET_UPDATE_MANIFEST_URL;
+      const tOpen = Date.now();
+      const openRun = await runAsync(installedExe, ["open"], { env: openEnv });
+      const openElapsedMs = Date.now() - tOpen;
+      assert.equal(openRun.status, 0, `openkeylet open failed:\nstdout: ${openRun.stdout}\nstderr: ${openRun.stderr}`);
+      assert.ok(openElapsedMs < 5000, `openkeylet open must return promptly without blocking stdout pipes (took ${openElapsedMs}ms)`);
+      const openDesc = await waitForGuiDescriptor(openVault, 10_000);
+      assert.ok(openDesc, "openkeylet open must launch the desktop GUI and register gui-instance.json");
+      await shutdownGuiDescriptor(openDesc, openVault);
+      console.log(`PASS: \`openkeylet open\` launches desktop GUI non-blocking in ${openElapsedMs}ms and exits cleanly`);
+
+      // Test F: `install.ps1 -Json -Launch` launches desktop GUI non-blocking and reports guiLaunched=true.
+      const launchVault = path.join(tmpRoot, "vault-launch");
+      const launchInstallDir = path.join(tmpRoot, "installed-launch");
+      const launchEnv = { ...baseEnv, OPENKEYLET_DATA_DIR: launchVault };
+      const launchRun = await runAsync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          installPs1,
+          "-InstallDir",
+          launchInstallDir,
+          "-NoConnect",
+          "-NoPath",
+          "-RequireSignature",
+          "-Json",
+          "-Launch",
+        ],
+        { env: launchEnv },
+      );
+      assert.equal(launchRun.status, 0, `install.ps1 -Launch failed:\nstdout: ${launchRun.stdout}\nstderr: ${launchRun.stderr}`);
+      const launchReport = JSON.parse(launchRun.stdout);
+      assert.equal(launchReport.guiLaunched, true, "install.ps1 -Json -Launch must report guiLaunched=true");
+      const launchDesc = await waitForGuiDescriptor(launchVault, 10_000);
+      assert.ok(launchDesc, "install.ps1 -Launch must open the real desktop GUI window");
+      await shutdownGuiDescriptor(launchDesc, launchVault);
+      console.log("PASS: install.ps1 -Launch opens desktop GUI non-blocking without hanging");
+    } else {
+      console.log("SKIP: GUI desktop launch E2E skipped under CI=true");
+    }
   } finally {
     server.close();
   }
 } finally {
-  fs.rmSync(tmpRoot, { recursive: true, force: true });
+  try {
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 });
+  } catch (cleanupErr) {
+    console.warn(`Warning: temporary test directory cleanup deferred (${cleanupErr.message})`);
+  }
 }

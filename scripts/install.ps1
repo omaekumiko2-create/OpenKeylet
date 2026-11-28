@@ -19,6 +19,7 @@ param(
   [switch]$Shortcut,
   [switch]$Autostart,
   [switch]$Launch,
+  [switch]$NoLaunch,
   [switch]$NoPath,
   [switch]$RequireSignature,
   [switch]$Json
@@ -42,6 +43,26 @@ $InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
 $TargetExe = Join-Path $InstallDir "openkeylet.exe"
 
 $PlatformKey = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "windows-arm64" } else { "windows-x64" }
+
+function Test-ShouldLaunchGui {
+  if ($NoLaunch) { return $false }
+  if ($Launch) { return $true }
+  if ($Update -or $Json) { return $false }
+  if ($env:CI -in @("1", "true", "TRUE") -or $env:OPENKEYLET_NO_LAUNCH -in @("1", "true", "TRUE")) {
+    return $false
+  }
+  return $true
+}
+
+function Start-OpenKeyletGui([string]$ExePath) {
+  try {
+    Start-Process -FilePath $ExePath -ArgumentList @("gui") | Out-Null
+    return $true
+  } catch {
+    Write-Log "Unable to open OpenKeylet desktop window automatically: $_"
+    return $false
+  }
+}
 
 function Write-Log([string]$Message) {
   [Console]::Error.WriteLine($Message)
@@ -111,6 +132,7 @@ function Invoke-OpenKeyletCapture([string]$ExePath, [string[]]$ArgList) {
 }
 
 function Invoke-PostInstallSetup([string]$ExePath) {
+  $shouldLaunch = Test-ShouldLaunchGui
   $helpCheck = Invoke-OpenKeyletCapture $ExePath @("setup", "--help")
   if ($helpCheck.ExitCode -eq 0) {
     $setupArgs = @("setup")
@@ -123,7 +145,7 @@ function Invoke-PostInstallSetup([string]$ExePath) {
     }
     if ($Shortcut) { $setupArgs += "--shortcut" }
     if ($Autostart) { $setupArgs += "--autostart" }
-    if ($Launch) { $setupArgs += "--launch" }
+    if ($shouldLaunch) { $setupArgs += "--launch" }
     if ($Json) { $setupArgs += "--json" }
     $res = Invoke-OpenKeyletCapture $ExePath $setupArgs
     if ($res.Stderr) { [Console]::Error.Write($res.Stderr) }
@@ -131,19 +153,28 @@ function Invoke-PostInstallSetup([string]$ExePath) {
     return [int]$res.ExitCode
   }
 
+  $guiLaunched = $false
+  if ($shouldLaunch) {
+    $guiLaunched = Start-OpenKeyletGui $ExePath
+  }
+
   $verResult = Invoke-OpenKeyletCapture $ExePath @("--version")
   $ver = $verResult.Stdout.Trim()
   if ($Json) {
     $fallbackJson = @{
-      installed  = $true
-      version    = $ver
-      platform   = $PlatformKey
-      executable = $ExePath
-      note       = "Installed release predates openkeylet setup; connect agents via GUI or openkeylet config stdio-json."
+      installed   = $true
+      version     = $ver
+      platform    = $PlatformKey
+      executable  = $ExePath
+      guiLaunched = $guiLaunched
+      note        = "Installed release predates openkeylet setup; connect agents via GUI or openkeylet config stdio-json."
     } | ConvertTo-Json -Depth 4
     [Console]::Out.WriteLine($fallbackJson)
   } else {
     Write-Log "Installed $ver at $ExePath."
+    if ($guiLaunched) {
+      Write-Log "Opened OpenKeylet on your desktop."
+    }
     Write-Log "Note: This release predates 'openkeylet setup'. Open OpenKeylet -> SYSTEM -> MCP / 02 or run: $ExePath config stdio-json"
   }
   return 0
@@ -157,14 +188,19 @@ function Try-BuiltinUpdate([string]$ExePath) {
   $helpText = "$($updateHelp.Stdout)`n$($updateHelp.Stderr)"
   $supportsJson = $helpText -match '--json'
   $supportsRelaunch = $helpText -match '--relaunch'
+  $wantsUpdateRelaunch = $Update -and (Test-ShouldLaunchGui)
 
   $updateArgs = @("update", "install")
   if ($Update -and $Json -and $supportsJson) { $updateArgs += "--json" }
-  if ($Launch -and $supportsRelaunch) { $updateArgs += "--relaunch" }
+  if ($wantsUpdateRelaunch -and $supportsRelaunch) { $updateArgs += "--relaunch" }
 
   $res = Invoke-OpenKeyletCapture $ExePath $updateArgs
   if ($res.ExitCode -eq 0) {
     if ($Update) {
+      $fallbackLaunched = $false
+      if ($wantsUpdateRelaunch -and -not $supportsRelaunch) {
+        $fallbackLaunched = Start-OpenKeyletGui $ExePath
+      }
       if (-not $supportsJson) {
         $alreadyUpToDate = $res.Stdout -match 'already up to date'
         $syncHelp = Invoke-OpenKeyletCapture $ExePath @("agent", "sync", "--help")
@@ -174,16 +210,18 @@ function Try-BuiltinUpdate([string]$ExePath) {
         if ($Json) {
           $newVer = (Invoke-OpenKeyletCapture $ExePath @("--version")).Stdout.Trim()
           $compatJson = @{
-            updated         = (-not $alreadyUpToDate)
-            alreadyUpToDate = $alreadyUpToDate
-            method          = "builtin"
-            version         = $newVer
-            executable      = $ExePath
-            restartRequired = (-not $alreadyUpToDate)
+            updated           = (-not $alreadyUpToDate)
+            alreadyUpToDate   = $alreadyUpToDate
+            method            = "builtin"
+            version           = $newVer
+            executable        = $ExePath
+            relaunchRequested = $fallbackLaunched
+            restartRequired   = (-not $alreadyUpToDate)
           } | ConvertTo-Json -Depth 4
           [Console]::Out.WriteLine($compatJson)
         } else {
           if ($res.Stdout) { [Console]::Out.Write($res.Stdout) }
+          if ($fallbackLaunched) { Write-Log "Opened OpenKeylet on your desktop." }
         }
       } else {
         if ($res.Stdout) { [Console]::Out.Write($res.Stdout) }

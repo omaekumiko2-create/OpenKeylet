@@ -6,13 +6,14 @@
 
 <p align="center">
   <strong>The local-first autonomous secret vault for AI agents.</strong><br />
-  <sub>Auto-install, auto-capture, auto-inject, auto-redact, and auto-sync — passwords, API keys, SSH, 2FA &amp; Passkeys run locally and stay out of LLM context.</sub>
+  <sub>Let AI agents use and store secrets without ever touching plaintext — passwords, API keys, SSH, 2FA &amp; Passkeys stay local and out of LLM APIs and GitHub repos.</sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/omaekumiko2-create/OpenKeylet/releases/latest"><img src="https://img.shields.io/github/v/release/omaekumiko2-create/OpenKeylet?label=Release&color=16a34a" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-24292f" alt="Windows | macOS | Linux" />
+  <img src="https://img.shields.io/badge/Size-~6.8%20MB%20(Rust%20%2B%20Tauri)-0284c7" alt="~6.8 MB Native" />
   <img src="https://img.shields.io/badge/Crypto-XChaCha20--Poly1305-374151" alt="XChaCha20-Poly1305" />
   <img src="https://img.shields.io/badge/MCP-26%20Tools%20%C2%B7%20stdio-0f766e" alt="26 MCP Tools" />
   <a href="#community-feedback--long-term-maintenance"><img src="https://img.shields.io/badge/Maintained-Long--Term-16a34a" alt="Long-Term Maintained" /></a>
@@ -31,7 +32,7 @@
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#architecture--full-capabilities">Architecture</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#key-separation--honest-security-boundaries">Security Boundaries</a>
+  <a href="#key-separation--security-boundaries">Security Boundaries</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#complete-mcp-surface-26-tools--native-cli-bridge">26 Tools</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -42,9 +43,13 @@
 
 ---
 
-Traditional password managers are **passive lockers** built for humans to click, copy, and paste.
+Pasting API keys, passwords, or `.env` files into AI chats easily leaks plaintext into **LLM APIs** or accidental **GitHub commits** — causing widespread key theft, drained quotas, and account takeovers.
 
-**OpenKeylet** is a **local-first autonomous secret vault** built for the AI agent era — connecting natively to **Antigravity, Claude Code, Codex, Cursor, DeepSeek Harness, and OpenCode**. From one-command installation to zero-touch secret capture, local SSH / API / terminal / browser / 2FA / Passkey execution, real-time output redaction, dual-repo encrypted sync, and Ed25519-signed self-updates, OpenKeylet automates the entire secret lifecycle on your own machine while **leaving the single green enable switch in your hands**.
+**OpenKeylet** works like a **label-only local safe with a drop slot** (natively connected to **Antigravity, Claude Code, Codex, Cursor, DeepSeek Harness, and OpenCode**): **your agent can use secrets without ever touching plaintext, and store new secrets without touching plaintext either** — the vault runs SSH, APIs, terminals, browser logins, 2FA, and Passkeys locally with automatic output redaction, and drops newly minted keys straight into encrypted storage. Plaintext stays out of model APIs and GitHub repos, while **the single green enable switch stays in your hands**.
+
+- **Tiny & Zero Bloat**: Native Rust + Tauri (no Electron) — just **~6.8 MB** on Windows/macOS (**~5.2 MB** Linux headless). MCP launches on demand with **zero background daemon** and no idle RAM drain.
+- **Zero-Friction Setup**: One command (or one sentence to your agent) installs and connects all 6 supported AI clients; drag in `.env` files or Bitwarden / 1Password / KeePass vaults to migrate in seconds.
+- **Invisible in Daily Work**: Set it once and forget it's there — no constant master-password popups, no copy-pasting keys, 2FA codes, or `.env` files. Just chat with your agent normally while saving, executing, logging in, and redacting happen silently behind the scenes.
 
 ---
 
@@ -52,7 +57,7 @@ Traditional password managers are **passive lockers** built for humans to click,
 
 ### 1 · CLI Install (Recommended)
 
-The official CLI installer is the fastest, cleanest, and most reliable way to install OpenKeylet. It verifies the **Ed25519 release signature** (via Node.js when available) + **SHA-256** checksums, installs to a canonical user-writable directory compatible with built-in auto-updates, adds `openkeylet` to `PATH`, and automatically runs `openkeylet setup` to connect detected AI agents.
+The official CLI installer is the fastest, cleanest, and most reliable way to install OpenKeylet. It verifies the **Ed25519 release signature** (via Node.js when available) + **SHA-256** checksums, installs to a canonical user-writable directory compatible with built-in auto-updates, adds `openkeylet` to `PATH`, runs `openkeylet setup` to connect detected AI agents, and **automatically opens the OpenKeylet desktop window when finished** (skipped automatically on headless Linux; pass `--no-launch` / `-NoLaunch` to opt out, or run `openkeylet open` anytime from your terminal without blocking).
 
 **macOS & Linux** *(auto-detects Desktop GUI vs. Headless Linux server; pass `--headless` or `--gui` to override)*:
 
@@ -98,24 +103,24 @@ Prefer unzipping manually? Grab the latest portable archive for Windows, macOS, 
 
 ## Why an Autonomous Secret Vault?
 
-Instead of making you copy-paste secrets between dashboards, terminals, `.env` files, and AI chats, OpenKeylet automates all 5 stages of the secret lifecycle locally — while keeping authorization explicit:
+OpenKeylet isn't another heavy password app you have to open ten times a day — it stays completely out of your way while handling saving, running, redacting, and syncing locally:
 
-| Lifecycle Stage | Passive Password Manager | OpenKeylet (Autonomous Secret Vault) |
+| Everyday Step | Traditional Password Manager | OpenKeylet (Label-Only Local Safe with Drop Slot) |
 | --- | --- | --- |
-| **1. Auto-Install & Self-Update** | Manual download & hand-edited MCP JSON | One CLI command / one sentence verifies Ed25519 + SHA-256, auto-binds 6 AI agents, and self-updates in place |
-| **2. Auto-Save (Zero-Touch)** | Copy newly minted keys & logins by hand | Agents capture one-time web API keys, submitted logins & API tokens straight into the vault; generate strong passwords & Ed25519 SSH keys locally; scan PC or drop Bitwarden / 1Password / KeePass vaults |
-| **3. Auto-Execute Locally** | Copy passwords, 2FA codes & `.env` values manually | Runs SSH/SFTP, authenticated HTTP APIs, PTY terminals, `.env` injection (`openkeylet run` / `secret_write_file`), `ssh-agent`, `git-credential`, browser login/2FA/cards & Passkeys locally |
-| **4. Auto-Redact & Guard** | Plaintext leaks into chat, terminal & clipboard | Automatically scrubs echoed secrets (raw + base64/hex/URL/JSON), live TOTP, `Set-Cookie` & URL tokens into `[REDACTED]`; strips auth on cross-origin redirects; pins SSH host keys (TOFU); clears clipboard in 30s |
-| **5. Auto-Sync & Human Gate** | Vendor cloud lock-in or manual backups | Optional dual-repo encrypted two-way sync (ciphertext repo + separate key repo) with history rollback; **you keep the master kill-switch via each item's green Enable dot** |
+| **1. Footprint & Setup** | 150–300 MB Electron app + hand-edited MCP JSON | **~6.8 MB** native Rust + Tauri bundle (**~5.2 MB** Linux headless); one command / one sentence installs, connects 6 AI agents, and self-updates |
+| **2. Saving (Drop Slot)** | Copy newly minted web keys & logins by hand | Tell your agent to drop one-time web API keys & new tokens straight into the vault; drag `.env` or Bitwarden / 1Password / KeePass vaults to migrate in seconds |
+| **3. Using (Invisible)** | Switch windows, unlock, copy passwords, 2FA & `.env` | Chat normally to run SSH, APIs, terminals, `.env` injection, browser logins, 2FA & Passkeys locally — no interrupting master-password popups |
+| **4. Leak Protection** | Plaintext leaks into LLM APIs, GitHub repos & clipboard | Agents never see hidden plaintext; echoed secrets auto-redact to `[REDACTED]`; sealed `.env` templates + Git tracking warnings; clipboard auto-clears in 30s |
+| **5. Zero Daemon & Control** | Vendor cloud lock-in & always-on background RAM use | **Zero background daemon** (stdio MCP launches on demand); optional dual-repo encrypted sync; **each item's green Enable dot is your master kill-switch** |
 
 > [!NOTE]
-> **Long-Term Maintained Open-Source Project**: OpenKeylet is a free, **actively and long-term maintained** open-source community tool ([MIT](LICENSE), provided **as-is with no formal security warranty**). Its core purpose is to automate everyday AI agent credential workflows smoothly while preventing accidental plaintext leaks — with complete honesty about what it does and does not defend against. We warmly welcome **all kinds of feedback, bug reports, UI/UX suggestions, feature ideas, and open discussions** in [Issues](https://github.com/omaekumiko2-create/OpenKeylet/issues) and [Discussions](https://github.com/omaekumiko2-create/OpenKeylet/discussions).
+> **Long-Term Maintained Open-Source Project**: OpenKeylet is a free, actively maintained open-source tool ([MIT](LICENSE), provided **as-is with no formal security warranty**). It automates your everyday AI agent credential workflows while reducing accidental plaintext leaks — see [Security Boundaries](#key-separation--security-boundaries) and [SECURITY.md](SECURITY.md) for what is and is not covered. Feedback, bug reports, UI/UX suggestions, feature ideas, and open discussions are always welcome in [Issues](https://github.com/omaekumiko2-create/OpenKeylet/issues) and [Discussions](https://github.com/omaekumiko2-create/OpenKeylet/discussions).
 
 ---
 
 ## 3-Minute Quickstart: 5 Everyday Workflows
 
-### 1 · Bind Your AI Agent in 1 Click (GUI or CLI)
+### 1 · Bind Your AI Agent in 1 Click (Done Automatically by CLI, Editable Anytime)
 
 <table>
   <tr>
@@ -123,7 +128,7 @@ Instead of making you copy-paste secrets between dashboards, terminals, `.env` f
       <img src=".github/assets/demo-bind-agent.gif" alt="One-Click AI Agent MCP Setup Demo" />
     </td>
     <td width="56%" valign="middle">
-      <p>OpenKeylet connects over on-demand local <code>stdio</code> MCP — <strong>no open network ports, no background daemon, no vendor account</strong>:</p>
+      <p>If you used the CLI installer above, detected agents are already connected — and you can add, remove, or repair any client in the GUI anytime. <strong>No open network ports, zero background daemon, no vendor account</strong>:</p>
       <ol>
         <li>Open <strong>SYSTEM → MCP / 02 (Agent Setup)</strong> (shortcut: <code>⌘/Ctrl + ,</code>).</li>
         <li>Locate your client — <strong>Antigravity, Codex, Claude Code, Cursor, DeepSeek Harness, or OpenCode</strong> — and click <strong>CONNECT</strong> (or <strong>REPAIR</strong> after moving the binary / upgrading from KRU).</li>
@@ -138,7 +143,7 @@ Instead of making you copy-paste secrets between dashboards, terminals, `.env` f
 
 ---
 
-### 2 · Hand Credentials to Your Agent Inside Chat
+### 2 · Use Credentials Invisibly Inside Everyday Agent Chat
 
 <p align="center">
   <img src=".github/assets/demo-agent-chat.gif" alt="Click Use to copy reference and run zero-plaintext SSH inside AI Agent chat" width="100%" />
@@ -166,7 +171,7 @@ Instead of making you copy-paste secrets between dashboards, terminals, `.env` f
 
 ---
 
-### 3 · Save Secrets Hands-Free by Talking to Your Agent (Zero-Touch)
+### 3 · Drop New Secrets Straight Into the Safe by Chatting (Zero-Touch)
 
 You never have to copy a freshly generated API key, password, or SSH private key into chat. Simply tell your AI agent in natural language — OpenKeylet captures, generates, or ingests the secret **directly on localhost into your encrypted vault** while keeping raw plaintext completely out of LLM context:
 
@@ -307,17 +312,16 @@ Crafted in **Pure Monochrome Carbon & Porcelain** on a strict 4px/8px hardware g
 
 ---
 
-## Key Separation & Honest Security Boundaries
+## Key Separation & Security Boundaries
 
 <p align="center">
-  <img src=".github/assets/openkeylet-security-boundaries.jpg" alt="OpenKeylet Key Separation & Honest Security Boundaries" width="100%" />
+  <img src=".github/assets/openkeylet-security-boundaries.jpg" alt="OpenKeylet Key Separation & Security Boundaries" width="100%" />
 </p>
 
 > [!IMPORTANT]
-> **Radical Transparency Over Security Theater.**
-> Because AI agents need to execute SSH, API, and browser credentials smoothly in the background without blocking on a master password every minute, OpenKeylet separates everyday leak prevention from OS-level sandboxing — and explicitly states what it does and does not defend against.
+> **Know the Security Boundaries Before You Start**: To let your AI agents run SSH, API, and browser workflows smoothly in the background without prompting you for a master password every minute, OpenKeylet balances low-friction daily use with preventing accidental plaintext leaks into LLM chats, logs, clipboards, and public repositories. It is **not** an OS-level sandbox and cannot stop malware running as your OS user, a compromised browser, or a malicious agent acting on an enabled item. Review the scope below and pair OpenKeylet with OS screen lock, full-disk encryption, and per-item Enable switches.
 
-### What OpenKeylet Protects vs. Honest Boundaries
+### What OpenKeylet Protects vs. What It Does Not
 
 | Boundary | Status | How It Actually Works |
 | --- | :---: | --- |
@@ -329,7 +333,7 @@ Crafted in **Pure Monochrome Carbon & Porcelain** on a strict 4px/8px hardware g
 | **Single Cloud Repo Exposure** | **Dual-Repo Split** | Cloud snapshots use a random 256-bit `okv1_` key stored in a second private repository (`<repo>-key`) under the same account. Both repositories must pass `private: true`, and neither alone decrypts the vault; anyone who controls the account or holds a token covering both repos can read it. |
 | **Local Vault Files at Rest** | **Separated, Relies on OS** | By default, the vault key lives outside the data directory — in Windows Credential Manager / Linux Secret Service, or a dedicated per-user `master.key` directory (`~/Library/Application Support/OpenKeylet`, `~/.config/openkeylet`, `%LOCALAPPDATA%\OpenKeylet`, restricted with Unix `0600` / Win32 owner-only NTFS DACL `D:P`) — so copying or syncing the data directory alone omits the key. Explicit `OPENKEYLET_DATA_DIR` stays self-contained unless `OPENKEYLET_KEY_FILE` is set. At-rest confidentiality relies on your OS account and full-disk encryption; item names, hosts, URLs, folders, and activity logs are unencrypted. |
 | **Same-User OS Malware / Compromised Browser** | **Not a Sandbox** | OpenKeylet does **not** defend against malware running as your same OS user, a compromised browser, or a malicious agent running destructive commands over an enabled SSH/API item. Pair with OS login lock & full-disk encryption (FileVault / BitLocker / LUKS). |
-| **Background MCP When GUI Is Locked** | **By Design: Active** | The desktop 6-digit PIN stops *people* from viewing/editing the vault on screen without interrupting background `stdio` MCP tasks on **enabled** items. Disable an item to block agent access immediately. |
+| **Background MCP When GUI Is Locked** | **By Design: Active** | The desktop 6-digit PIN locks on-screen vault viewing and management without interrupting background `stdio` MCP tasks on **enabled** items. Disable an item to block agent access immediately. |
 
 > [!WARNING]
 > **OpenKeylet tools run outside your agent's sandbox.** `terminal_*`, `ssh_*`, `http_send`, and `secret_write_file` execute with your OS user's permissions in the OpenKeylet MCP server process rather than inside your agent client's shell sandbox (`terminal_run` runs even when no item is specified). Keep per-tool approval enabled in your agent client instead of blanket-allowing the `openkeylet` server.
@@ -342,9 +346,9 @@ Crafted in **Pure Monochrome Carbon & Porcelain** on a strict 4px/8px hardware g
 | **Visible** *(explicit toggle)* | Yes | Yes | Yes |
 | **TOTP Seed** | Masked + **Copy 2FA Code** | Seed never returned; live 6-digit code injected/redacted locally | Yes |
 | **Passkey Private Key** | Metadata only (RP ID + user) | Private key never leaves desktop vault | Yes. Browser prompts go through extension confirmation; `browser_passkey` requires explicitly enabling **Agent Passkey signing** (OFF by default) and cannot take over an open manual confirmation window |
-| **Disabled / Trashed Item** | Viewable / Restorable by owner | Blocked | Blocked (no autofill, no Passkey signing, no MCP execution) |
+| **Disabled / Trashed Item** | Viewable / Restorable by you | Blocked | Blocked (no autofill, no Passkey signing, no MCP execution) |
 
-> Read the complete [Security Policy & Threat Boundary](SECURITY.md). Recommended habits: (1) enable 6-digit PIN + idle auto-lock on shared machines; (2) treat each item's green Enable dot as your Agent kill-switch; (3) save the service URL on API items to scope `http_send`; (4) turn on 2FA on any GitHub account used for cloud sync.
+> Read the complete [Security Policy & Threat Boundary](SECURITY.md). Recommended practices: (1) enable 6-digit PIN + idle auto-lock on shared machines; (2) treat each item's green Enable dot as your Agent kill-switch; (3) save the service URL on API items to scope `http_send`; (4) turn on 2FA on any GitHub account used for cloud sync.
 
 ---
 
@@ -397,14 +401,15 @@ OpenKeylet runs on demand via local `stdio` MCP (`openkeylet mcp stdio`) and exp
 | | `secret_generate` | Cryptographically generate and store a strong password/hex/base64url secret locally into an item without exposing plaintext |
 | | `ssh_keygen` | Generate an Ed25519 SSH keypair locally, store the private key encrypted, and return only the public key & fingerprint |
 | | `secret_ingest_file` | Import a local `.env` or PEM private key directly into the vault without exposing plaintext (and optionally write a sealed template) |
-| | `draft_prepare` | Scaffold an encrypted item draft (up to 10 queued drafts) with public metadata so the owner only pastes secrets locally in the desktop GUI |
+| | `draft_prepare` | Scaffold an encrypted item draft (up to 10 queued drafts) with public metadata so you only paste secrets locally in the desktop GUI |
 | **Terminal** | `terminal_run` | One-shot local command with cross-item placeholder & `secretEnv` substitution, output truncation cap, and multi-item redaction |
 | | `terminal_start` / `terminal_write` / `terminal_read` / `terminal_stop` | Managed interactive PTY sessions with bounded buffers and continuous cross-boundary secret redaction |
 
 ### Native CLI & Protocol Layer (for Claude Code, Codex & Antigravity Native Shells)
 
 ```bash
-# Connect / sync AI agent MCP configs & managed rules from CLI (desktop or headless)
+# Open the desktop GUI without blocking your shell, connect/sync AI agents, or self-update
+openkeylet open
 openkeylet setup --json
 openkeylet agent list
 openkeylet agent connect --detected
@@ -452,12 +457,12 @@ openkeylet config stdio-toml
 
 ## Downloads, Data Locations & Auto-Updates
 
-| Target | Format | Notes |
-| --- | --- | --- |
-| **macOS arm64** | `.zip` | Native Apple Silicon `.app` with macOS traffic lights & titlebar; Accessibility permission needed for desktop fill |
-| **Windows x64** | `.zip` | Portable GUI, tray, `Win+V` clipboard exclusion, Win32 NTFS ACLs, desktop fill & browser extension |
-| **Linux x64 GUI** | `.tar.gz` | Desktop GUI; X11 desktop fill & system tray |
-| **Linux x64 Headless** | `.tar.gz` | Zero WebView/GUI deps (`--no-default-features`); full MCP, SSH, HTTP, terminal, backup, remote bridge & `admin serve` |
+| Target | Format | Size | Notes |
+| --- | --- | :---: | --- |
+| **macOS arm64** | `.zip` | **~6.7 MB** | Native Apple Silicon `.app` (no Electron; native traffic lights & titlebar); Accessibility permission needed for desktop fill |
+| **Windows x64** | `.zip` | **~6.9 MB** | Portable single-bundle GUI (no Electron), tray, `Win+V` clipboard exclusion, Win32 NTFS ACLs, desktop fill & browser extension |
+| **Linux x64 Headless** | `.tar.gz` | **~5.2 MB** | Zero WebView/GUI deps (`--no-default-features`); built for VPS & servers with full MCP, SSH, HTTP, terminal, backup & `admin serve` |
+| **Linux x64 GUI** | `.tar.gz` | ~85 MB | Self-contained desktop AppImage (bundles GTK/WebKitGTK runtime); X11 desktop fill & system tray |
 
 Upgrading the binary preserves your vault automatically:
 

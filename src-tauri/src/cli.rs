@@ -27,7 +27,14 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Launch the desktop GUI application (default when invoked with no subcommand).
-    Gui,
+    Gui {
+        /// Launch in the background and return control to the terminal immediately.
+        #[arg(long)]
+        detach: bool,
+    },
+    /// Open the desktop GUI window immediately without blocking the terminal.
+    #[command(visible_alias = "launch")]
+    Open,
     /// Run the local MCP server (`openkeylet mcp stdio`).
     Mcp {
         #[command(subcommand)]
@@ -375,7 +382,7 @@ pub async fn run() -> Result<i32> {
 
 pub async fn dispatch(cli: Cli) -> Result<i32> {
     match cli.command {
-        None | Some(Command::Gui) => {
+        None | Some(Command::Gui { detach: false }) => {
             #[cfg(feature = "gui")]
             {
                 crate::run_gui()?;
@@ -384,6 +391,17 @@ pub async fn dispatch(cli: Cli) -> Result<i32> {
             #[cfg(not(feature = "gui"))]
             anyhow::bail!(
                 "This is the headless version of OpenKeylet; use the mcp stdio, run, ssh-agent, git-credential, config, vault, admin, browser, or backup subcommand"
+            )
+        }
+        Some(Command::Open) | Some(Command::Gui { detach: true }) => {
+            #[cfg(feature = "gui")]
+            {
+                agent_cmd::launch_gui_detached_default()?;
+                Ok(0)
+            }
+            #[cfg(not(feature = "gui"))]
+            anyhow::bail!(
+                "This is the headless version of OpenKeylet and has no desktop GUI; use `openkeylet admin serve` or CLI subcommands instead"
             )
         }
         #[cfg(target_os = "macos")]
@@ -465,7 +483,9 @@ pub async fn dispatch(cli: Cli) -> Result<i32> {
                     vault_cmd::run_keygen(&vault, args)?;
                     Ok(0)
                 }
-                Command::Gui | Command::Ssh { .. } | Command::Agent { .. } => unreachable!(),
+                Command::Gui { .. } | Command::Open | Command::Ssh { .. } | Command::Agent { .. } => {
+                    unreachable!()
+                }
                 #[cfg(target_os = "macos")]
                 Command::Key { .. } => unreachable!(),
             }
@@ -844,6 +864,24 @@ mod tests {
             Some(Command::Update {
                 action: UpdateCommand::Check { json: false }
             })
+        ));
+
+        let parsed = Cli::try_parse_from(["openkeylet", "open"]).unwrap();
+        assert!(matches!(parsed.command, Some(Command::Open)));
+
+        let parsed = Cli::try_parse_from(["openkeylet", "launch"]).unwrap();
+        assert!(matches!(parsed.command, Some(Command::Open)));
+
+        let parsed = Cli::try_parse_from(["openkeylet", "gui"]).unwrap();
+        assert!(matches!(
+            parsed.command,
+            Some(Command::Gui { detach: false })
+        ));
+
+        let parsed = Cli::try_parse_from(["openkeylet", "gui", "--detach"]).unwrap();
+        assert!(matches!(
+            parsed.command,
+            Some(Command::Gui { detach: true })
         ));
     }
 

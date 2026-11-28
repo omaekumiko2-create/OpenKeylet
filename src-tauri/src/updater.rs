@@ -18,7 +18,6 @@ use std::{
     fs::{self, File},
     io::{self, Write},
     path::{Component, Path, PathBuf},
-    process::Command,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -431,26 +430,19 @@ pub fn try_apply_pending_on_startup(executable: &Path, data_dir: &Path) -> Resul
 }
 
 fn spawn_relaunched_gui(executable: &Path) -> Result<()> {
-    #[cfg(target_os = "macos")]
+    #[cfg(feature = "gui")]
     {
-        if let Some(bundle) = macos_app_bundle(executable) {
-            Command::new("/usr/bin/open")
-                .arg("-n")
-                .arg(&bundle)
-                .env("OPENKEYLET_JUST_UPDATED", "1")
-                .spawn()
-                .with_context(|| {
-                    format!("Unable to relaunch OpenKeylet bundle: {}", bundle.display())
-                })?;
-            return Ok(());
-        }
+        crate::platform::spawn_detached_gui(executable, &[("OPENKEYLET_JUST_UPDATED", "1")])
     }
-    Command::new(executable)
-        .arg("gui")
-        .env("OPENKEYLET_JUST_UPDATED", "1")
-        .spawn()
-        .with_context(|| format!("Unable to relaunch OpenKeylet: {}", executable.display()))?;
-    Ok(())
+    #[cfg(not(feature = "gui"))]
+    {
+        std::process::Command::new(executable)
+            .arg("gui")
+            .env("OPENKEYLET_JUST_UPDATED", "1")
+            .spawn()
+            .with_context(|| format!("Unable to relaunch OpenKeylet: {}", executable.display()))?;
+        Ok(())
+    }
 }
 
 impl UpdateManager {

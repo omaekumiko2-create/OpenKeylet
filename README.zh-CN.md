@@ -6,13 +6,14 @@
 
 <p align="center">
   <strong>面向 AI Agent 的本地全自动密钥仓库。</strong><br />
-  <sub>自动安装、自动存密、自动代执行、自动脱敏、自动同步——账号密码、API Key、SSH、2FA 与 Passkey 全程留在本机，明文不进大模型对话。</sub>
+  <sub>让 AI Agent 能用、也能存，却始终接触不到明文——账号密码、API Key、SSH、2FA 与 Passkey 全程留在本机，明文不进大模型 API 与 GitHub 仓库。</sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/omaekumiko2-create/OpenKeylet/releases/latest"><img src="https://img.shields.io/github/v/release/omaekumiko2-create/OpenKeylet?label=Release&color=16a34a" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563eb" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-24292f" alt="Windows | macOS | Linux" />
+  <img src="https://img.shields.io/badge/Size-~6.8%20MB%20(Rust%20%2B%20Tauri)-0284c7" alt="~6.8 MB Native" />
   <img src="https://img.shields.io/badge/Crypto-XChaCha20--Poly1305-374151" alt="XChaCha20-Poly1305" />
   <img src="https://img.shields.io/badge/MCP-26%20Tools%20%C2%B7%20stdio-0f766e" alt="26 MCP Tools" />
   <a href="#长期维护与社区反馈"><img src="https://img.shields.io/badge/Maintained-Long--Term-16a34a" alt="长期维护项目" /></a>
@@ -31,7 +32,7 @@
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#核心架构与全景能力">核心架构</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#密钥分离与坦诚的安全边界">安全边界</a>
+  <a href="#密钥分离与安全边界">安全边界</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#完整-mcp-工具列表26-个与原生-cli-底座">26 个工具</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -42,9 +43,13 @@
 
 ---
 
-传统密码管理器是**被动保险箱**——只负责存，用的时候还得靠人一次次点开、复制、粘贴、抄验证码、维护 `.env`。
+直接把 API Key、密码或 `.env` 贴给 AI，明文很容易流进**大模型 API** 或被误提交到 **GitHub 仓库**，带来大量泄露与盗刷隐患。
 
-**OpenKeylet** 是为 AI Agent 时代打造的**本地全自动密钥仓库**——原生自动接入 **Antigravity、Claude Code、Codex、Cursor、DeepSeek Harness 与 OpenCode**。从一条命令自动安装接入，到网页/接口新密钥零接触自动入库，再到 SSH / API / 终端 / 浏览器登录、2FA 与 Passkey 本地自动代执行、回显自动脱敏、双仓库自动加密同步与 Ed25519 签名自更新，OpenKeylet 把密钥全生命周期的繁琐环节全自动化，同时把**唯一的一粒绿色授权总闸留给你**。
+**OpenKeylet** 就像一台给 AI Agent 配的**「只露标签、带投递口的本地保险箱」**（原生接入 **Antigravity、Claude Code、Codex、Cursor、DeepSeek Harness 与 OpenCode**）：**Agent 能用，但接触不到明文；也能存，同样接触不到明文**——调用时由保险箱在本机代跑 SSH、API、终端、网页登录、2FA 与 Passkey 并自动脱敏回显，拿到新密钥时直接通过投递口加密落库。明文不进模型 API、不落 GitHub 仓库，**唯一的一粒绿色授权总闸留给你**。
+
+- **够轻够小**：纯 Rust + Tauri 原生构建（非 Electron），Windows / macOS 安装包仅 **~6.8 MB**（Linux 无头版 **~5.2 MB**）；MCP 按需拉起，平时**零后台常驻、不占内存**。
+- **上手极快**：一条命令（或直接跟 Agent 说一句话）就能装好并自动接通 6 大 AI 客户端；老密码库（Bitwarden / 1Password / KeePass）和 `.env` 直接拖进去 10 秒迁入。
+- **日常无感**：配好之后几乎感觉不到它的存在——不会动不动弹窗要你输主密码，也不用手动复制粘贴、抄验证码或改 `.env`；照常和 Agent 对话干活，存密、调用、登录、脱敏全在背后静默完成。
 
 ---
 
@@ -52,7 +57,7 @@
 
 ### 1 · CLI 一键安装（最推荐）
 
-使用官方 CLI 安装脚本是最快、最稳、最省心的安装方式：自动校验官方 **Ed25519 发布签名**（本机有 Node.js 时）与 **SHA-256 哈希**、安装到固定且兼容内置自更新的用户目录、自动配置 `PATH`，并执行 `openkeylet setup` 一步接好本机已安装的 AI Agent。
+使用官方 CLI 安装脚本是最快、最稳、最省心的安装方式：自动校验官方 **Ed25519 发布签名**（本机有 Node.js 时）与 **SHA-256 哈希**、安装到固定且兼容内置自更新的用户目录、配置 `PATH`、执行 `openkeylet setup` 接好本机已安装的 AI Agent，**并在桌面端安装完成后自动弹出 OpenKeylet 窗口**（无头 Linux 服务器自动跳过，桌面端也可加 `--no-launch` / `-NoLaunch` 关闭自动打开；之后随时在终端输入 `openkeylet open` 即可无阻塞打开桌面界面）。
 
 **macOS & Linux** *（自动识别桌面 GUI 或无头 Linux 服务器，也可显式加 `--headless` / `--gui`）*：
 
@@ -98,24 +103,24 @@ openkeylet update install
 
 ## 为什么是「全自动密钥仓库」？
 
-无需再在网页控制台、终端、`.env` 和 AI 对话框之间来回复制粘贴——OpenKeylet 在本机打通密钥全生命周期的 **5 步自动闭环**，同时把开关控制权牢牢留给你：
+用过之后你会发现，它不是要你多装一个“要天天点开的密码软件”，而是帮你在背后把密钥的**存、用、护、同步**彻底变无感：
 
-| 密钥生命周期 | 传统被动密码管理器 | OpenKeylet（本地全自动密钥仓库） |
+| 日常环节 | 传统密码管理器 | OpenKeylet（只露标签、带投递口的本地保险箱） |
 | --- | --- | --- |
-| **1. 自动装 & 自更新** | 手动下载解压、手动配 MCP JSON | 一条 CLI / 一句话校验 Ed25519 + SHA-256、自动绑定 6 大 AI Agent，并支持原地签名自更新 |
-| **2. 自动存（零接触入库）** | 网页新签发的 Key 和账号靠手抄 | Agent 直接抓取网页一次性 API Key、已提交登录与 API 新令牌入库；本机直生强密码与 Ed25519 SSH 密钥；支持全机扫描或拖入 Bitwarden / 1Password / KeePass 密码库 |
-| **3. 自动用（本地代执行）** | 手动复制密码、2FA 验证码和 `.env` | 本机自动代跑 SSH/SFTP、认证 API、PTY 终端、`.env` 注入（`openkeylet run` / `secret_write_file`）、`ssh-agent`、`git-credential` 与真实浏览器登录 / 2FA / 填卡 / Passkey |
-| **4. 自动护（实时脱敏）** | 明文易泄露进对话、终端和剪贴板 | 回显中的原值及 base64/hex/URL/JSON 编码、实时 2FA、`Set-Cookie` 与 URL 令牌自动打码 `[REDACTED]`；跨源重定向剥离认证头；SSH 主机密钥 TOFU 固定；剪贴板 30 秒自动清空 |
-| **5. 自动同步 & 一灯控权** | 绑定厂商云服务或手动导出备份 | 可选私有双仓库自动双向加密同步（密文仓与密钥仓物理分离）与版本回滚；**每个条目左侧一粒绿色启用灯即你的最高授权总闸** |
+| **1. 体量与安装** | 动辄上百 MB 的 Electron 客户端，还要手改 MCP JSON | **~6.8 MB** 原生包（无头版 **~5.2 MB**），一条命令 / 一句话自动装好、接通 6 大 Agent，并支持签名原地更新 |
+| **2. 存密（投递口）** | 网页新签发的 Key 和账号靠手抄 | 跟 Agent 说一句直接把网页一次性 Key / 接口新 Token 投进库；拖入 `.env` 或 Bitwarden / 1Password / KeePass 10 秒迁入 |
+| **3. 用密（日常无感）** | 每次切窗口解锁、复制密码、抄 2FA、维护 `.env` | 照常对话就能代跑 SSH、API、终端、`.env` 注入与浏览器登录 / 2FA / Passkey，全程不弹窗打扰 |
+| **4. 防泄密（不露明文）** | 明文易进大模型 API、GitHub 仓库和剪贴板 | Agent 摸不到隐藏明文，回显自动打码 `[REDACTED]`；密封 `.env` 模板 + Git 防误推告警；剪贴板 30 秒自动清空 |
+| **5. 零常驻与控权** | 绑定厂商云或常驻后台吃内存 | **平时零后台常驻**，按需毫秒拉起；可选私有双仓库自动加密同步；**每个条目左侧一粒绿灯即你的最高授权总闸** |
 
 > [!NOTE]
-> **长期维护的开源项目 & 诚实定位**：OpenKeylet 是一个免费开源、**长期持续维护**的社区效率工具（[MIT](LICENSE) 协议，按“现状 / AS-IS”提供，**不承诺任何形式的安全保障**）。我们的核心目标非常纯粹：**把开发者和 AI Agent 的日常密钥协作彻底自动化、丝滑少踩坑**，同时把“保护什么、明确不防什么”摊在台面上讲清楚。**非常欢迎各种形式的反馈、Bug 报告、交互/视觉建议、新功能想法与开放讨论**，欢迎随时前往 [Issues](https://github.com/omaekumiko2-create/OpenKeylet/issues) 或 [Discussions](https://github.com/omaekumiko2-create/OpenKeylet/discussions) 交流！
+> **长期维护的开源项目**：OpenKeylet 是一款免费、持续维护的开源工具（[MIT](LICENSE) 协议，按“现状 / AS-IS”提供，不含正式安全担保）。它专注于帮你把日常的 AI Agent 密钥工作流自动化，并减少明文意外泄露；关于具体的防护范围与限制，请查阅下方[安全边界](#密钥分离与安全边界)与 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。使用中遇到任何问题、Bug，或有体验建议与新功能想法，都欢迎随时在 [Issues](https://github.com/omaekumiko2-create/OpenKeylet/issues) 或 [Discussions](https://github.com/omaekumiko2-create/OpenKeylet/discussions) 里告诉我们。
 
 ---
 
 ## 3 分钟上手：最常用的 5 个核心操作
 
-### 1 · 一键绑定你的 AI Agent（桌面端或 CLI）
+### 1 · 一键绑定你的 AI Agent（CLI 已自动完成，桌面端随时可改）
 
 <table>
   <tr>
@@ -123,7 +128,7 @@ openkeylet update install
       <img src=".github/assets/demo-bind-agent.gif" alt="OpenKeylet 一键绑定 AI Agent 动图演示" />
     </td>
     <td width="56%" valign="middle">
-      <p>OpenKeylet 通过按需启动的本地 <code>stdio</code> MCP 与 Agent 通信，<strong>无需开放公网端口，无需常驻后台，无需注册账号</strong>：</p>
+      <p>如果你是用上方 CLI 一键安装的，本机已安装的 Agent 已经自动接好了；也可以随时在桌面端按需增删，<strong>无需开放公网端口，平时零后台常驻，无需注册账号</strong>：</p>
       <ol>
         <li>打开 <strong>系统（SYSTEM） → MCP / 02（Agent Setup）</strong>（快捷键 <code>⌘/Ctrl + ,</code>）。</li>
         <li>找到你使用的客户端——<strong>Antigravity、Codex、Claude Code、Cursor、DeepSeek Harness 或 OpenCode</strong>，点一下右侧 <strong>CONNECT</strong>（迁移程序路径或从旧版 KRU 升级后点 <strong>REPAIR</strong>）。</li>
@@ -138,7 +143,7 @@ openkeylet update install
 
 ---
 
-### 2 · 在 Agent 对话框里怎么让 Agent 使用凭据
+### 2 · 在对话框里像平常一样使唤 Agent（全程无感用密）
 
 <p align="center">
   <img src=".github/assets/demo-agent-chat.gif" alt="点击 ✨ 复制引用并在 Agent 对话框里零明文执行 SSH 动图演示" width="100%" />
@@ -166,7 +171,7 @@ openkeylet update install
 
 ---
 
-### 3 · 纯语言对话让 Agent 零接触存入密钥（明文绝不进对话）
+### 3 · 一句话让 Agent 把新密钥直接投进保险箱（零接触存密）
 
 刚在网页后台签发一次性 API Key、刚调接口拿到新 Token、需要生成新密码 / SSH 密钥，或者要把本机 `.env` / 私钥文件入库？**全程无需你复制粘贴，也不用让大模型看到任何明文**——直接在对话框里用自然语言交代一声，OpenKeylet 会在你的本机直接完成采集、生成并加密写入密码库，返回给 Agent 的只有安全句柄：
 
@@ -307,17 +312,16 @@ openkeylet update install
 
 ---
 
-## 密钥分离与坦诚的安全边界
+## 密钥分离与安全边界
 
 <p align="center">
-  <img src=".github/assets/openkeylet-security-boundaries.jpg" alt="OpenKeylet 物理密钥分离与坦诚的安全边界示意图" width="100%" />
+  <img src=".github/assets/openkeylet-security-boundaries.jpg" alt="OpenKeylet 物理密钥分离与安全边界示意图" width="100%" />
 </p>
 
 > [!IMPORTANT]
-> **我们的工程哲学：清晰划界，绝不夸大安全承诺。**
-> 为了让 AI Agent 能在后台丝滑地执行 SSH、API 与网页登录，无需每隔 30 秒弹窗要求输入主密码，OpenKeylet 选择在「低摩擦日常体验」与「防常见意外泄密」之间取得平衡，并坦诚告知它**不是**对抗同用户恶意软件的操作系统沙箱。
+> **使用前请了解它的安全边界**：为了让你在使用 AI Agent 自动执行 SSH、API 与网页登录时不必频繁弹窗解锁，OpenKeylet 在日常低摩擦体验与防意外泄密之间做了取舍——它重点防范凭据意外进入模型上下文、终端日志、剪贴板与公开仓库，但**不是**操作系统级沙箱，无法防御已入侵你同一系统账号的恶意软件、被攻陷的浏览器，或已授权条目下的恶意 Agent 操作。请结合下表评估适用场景，并配合系统锁屏、全盘加密与条目启用开关使用。
 
-### 保护什么 vs. 明确不防什么
+### 保护什么 vs. 不防什么
 
 | 安全边界 | 状态 | 机制与真实边界说明 |
 | --- | :---: | --- |
@@ -328,8 +332,8 @@ openkeylet update install
 | **离线备份文件外泄** | **强加密保护** | 桌面端 `.mvault` 导出强制 ≥12 位独立口令 + **Argon2id（64 MiB）+ XChaCha20-Poly1305** 加密。 |
 | **单个云端仓库外泄** | **双仓分离保护** | 云端快照使用 256 位随机 `okv1_` 密钥加密，密文存入 `owner/repo`，密钥独立存入同账号另一个私有仓库 `owner/repo-key`。每次读写均校验 `private: true`，单个仓库外泄无法解密；但控制了账号或持有覆盖双仓令牌的人可读出整个密码库。 |
 | **本机密码库静态文件** | **密钥分离，依赖 OS** | 默认模式下，解密密钥存放在数据目录之外——Windows 凭据管理器 / Linux Secret Service，或独立的用户密钥目录（`~/.config/openkeylet`、`%LOCALAPPDATA%\OpenKeylet`、`~/Library/Application Support/OpenKeylet`，Unix `0600` / Windows 仅当前用户 NTFS DACL `D:P`），因此单独拷走或同步数据目录不会带走密钥。显式指定 `OPENKEYLET_DATA_DIR` 时保持自包含，也可通过 `OPENKEYLET_KEY_FILE` 指定独立密钥路径。静态机密性依赖你的 OS 账号与全盘加密；条目名、主机、URL、文件夹与活动记录未加密保存。 |
-| **同用户恶意软件 / 被攻陷的浏览器** | **明确不防（非沙箱）** | OpenKeylet **无法**抵御已入侵你同权限系统用户的恶意程序、被攻陷的浏览器，或恶意 Agent 利用已启用 SSH / API 条目执行破坏性操作。请配合系统锁屏与全盘加密（BitLocker / FileVault / LUKS）。 |
-| **锁屏期间的后台 MCP** | **按设计保持可用** | 桌面端 6 位 PIN 锁的是“人”的界面操作，不会打断后台已授权的 `stdio` MCP 任务；若不想让 Agent 使用某条目，关闭该条目的 **启用** 开关即可立即阻断。 |
+| **同用户恶意软件 / 被攻陷的浏览器** | **不防御（非沙箱）** | OpenKeylet **无法**抵御已入侵你同权限系统用户的恶意程序、被攻陷的浏览器，或恶意 Agent 利用已启用 SSH / API 条目执行破坏性操作。请配合系统锁屏与全盘加密（BitLocker / FileVault / LUKS）。 |
+| **锁屏期间的后台 MCP** | **按设计保持可用** | 桌面端 6 位 PIN 锁定的是桌面端的界面查看与管理操作，不会打断后台已授权的 `stdio` MCP 任务；若不想让 Agent 使用某条目，关闭该条目的 **启用** 开关即可立即阻断。 |
 
 > [!WARNING]
 > **OpenKeylet MCP 工具运行在 Agent 客户端沙箱之外。** `terminal_*`、`ssh_*`、`http_send` 与 `secret_write_file` 以你的当前系统用户权限在 OpenKeylet 进程内运行，不受 Agent 自身 Shell 沙箱约束（`terminal_run` 即使不指定条目也能执行）。建议在 Agent 客户端中为这类工具保留逐次审批，而不要无条件全局放行。
@@ -342,9 +346,9 @@ openkeylet update install
 | **可见（手动开启）** | 可见 | 允许返回 | 支持 |
 | **TOTP 种子** | 掩码 + **复制 2FA 验证码** | 永不返回种子；仅在本地动态生成并脱敏注入 | 支持 |
 | **Passkey 私钥** | 仅显示网站（RP ID）与账号元数据 | 私钥永不离开桌面加密库 | 支持。网页触发走扩展人工确认窗口；Agent `browser_passkey` 需手动开启 **允许 Agent 使用 Passkey**（默认关闭），且不可接管已打开的人工确认窗口 |
-| **已停用 / 回收站条目** | 仅本人可见 / 可恢复 | 完全拦截 | 完全拦截（禁止自动填充、禁止 Passkey、禁止 MCP 调用） |
+| **已停用 / 回收站条目** | 仅你可见 / 可恢复 | 完全拦截 | 完全拦截（禁止自动填充、禁止 Passkey、禁止 MCP 调用） |
 
-> 完整威胁边界说明请参阅 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。建议最佳实践：① 共享设备开启 6 位 PIN 与空闲自动锁；② 用条目启用灯当 Agent 授权闸门；③ 给 API 条目填写服务 URL 限制发送域；④ 给托管云同步的 GitHub 账号开启 2FA。
+> 完整安全边界说明请参阅 [SECURITY.zh-CN.md](SECURITY.zh-CN.md)。使用建议：① 在共享设备上开启 6 位 PIN 与空闲自动锁；② 用条目左侧启用灯控制 Agent 授权范围；③ 为 API 条目填写服务 URL 以限制发送域；④ 为云同步所用的 GitHub 账号开启 2FA。
 
 ---
 
@@ -397,14 +401,15 @@ OpenKeylet 通过按需启动的本地 `stdio` MCP（`openkeylet mcp stdio`）�
 | | `secret_generate` | 在本地密码学生成强密码 / hex / base64url 令牌并直接加密写入项目，不向模型暴露明文 |
 | | `ssh_keygen` | 在本地生成 Ed25519 SSH 密钥对，私钥直接加密入库，仅向模型返回公钥与指纹 |
 | | `secret_ingest_file` | 直接将本机 `.env` 或 PEM 私钥加密吸收进 Vault（可选写出密封模板），不经过模型上下文 |
-| | `draft_prepare` | 预建加密草稿骨架（最多 10 条草稿队列），用户仅需在桌面端粘贴密文即可保存 |
+| | `draft_prepare` | 预建加密草稿骨架（最多 10 条草稿队列），你只需在桌面端粘贴密文即可保存 |
 | **本地终端** | `terminal_run` | 一次性执行本地命令，支持跨条目占位符与 `secretEnv` 注入、输出截断保护与多条目联合脱敏 |
 | | `terminal_start` / `terminal_write` / `terminal_read` / `terminal_stop` | 托管交互式 PTY 会话，带缓冲区上限与跨读取边界持续脱敏 |
 
 ### 原生 CLI 与协议层底座（适合 Claude Code / Codex / Antigravity 原生终端）
 
 ```bash
-# 通过 CLI 自动接入 / 同步 AI Agent MCP 配置与受管规则（桌面端与无头版通用）
+# 通过 CLI 打开桌面窗口（不阻塞终端）、接入 / 同步 AI Agent 与原地更新
+openkeylet open
 openkeylet setup --json
 openkeylet agent list
 openkeylet agent connect --detected
@@ -452,12 +457,12 @@ openkeylet config stdio-toml
 
 ## 下载、数据目录与自动更新
 
-| 目标平台 | 包格式 | 说明 |
-| --- | --- | --- |
-| **macOS arm64** | `.zip` | 原生 Apple Silicon `.app`（红绿灯标题栏适配）；桌面输入需授予辅助功能权限 |
-| **Windows x64** | `.zip` | 便携 GUI、系统托盘、Windows `Win+V` 剪贴板隔离、Win32 NTFS ACL、桌面填写与浏览器扩展 |
-| **Linux x64 GUI** | `.tar.gz` | 桌面 GUI；支持 X11 桌面输入与系统托盘 |
-| **Linux x64 无头版** | `.tar.gz` | 零 WebView/GUI 依赖（`--no-default-features`）；完整保留 MCP、SSH、HTTP、终端、备份、远程桥接与 `admin serve` |
+| 目标平台 | 包格式 | 体积 | 说明 |
+| --- | --- | :---: | --- |
+| **macOS arm64** | `.zip` | **~6.7 MB** | 原生 Apple Silicon `.app`（非 Electron，红绿灯标题栏适配）；桌面输入需授予辅助功能权限 |
+| **Windows x64** | `.zip` | **~6.9 MB** | 便携单包 GUI（非 Electron）、系统托盘、`Win+V` 剪贴板隔离、Win32 NTFS ACL、桌面填写与浏览器扩展 |
+| **Linux x64 无头版** | `.tar.gz` | **~5.2 MB** | 零 WebView/GUI 依赖（`--no-default-features`）；专为 VPS / 服务器打造，完整保留 MCP、SSH、HTTP、终端、备份与 `admin serve` |
+| **Linux x64 GUI** | `.tar.gz` | ~85 MB | 开箱即用桌面 AppImage（内置 GTK/WebKitGTK 运行库）；支持 X11 桌面输入与系统托盘 |
 
 升级可执行文件会自动保留现有密码库：
 
@@ -523,4 +528,4 @@ node scripts/test-adversarial-e2e.mjs
 
 ## 许可证
 
-[MIT](LICENSE) — 长期维护、开源公益、自由使用与审查代码，并完全运行在你自己的设备上。
+[MIT](LICENSE) — 免费开源、长期维护，代码完全可审查，并完全运行在你自己的设备上。

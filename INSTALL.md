@@ -94,7 +94,8 @@ The official installer automatically:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/omaekumiko2-create/OpenKeylet/main/scripts/install.sh -o /tmp/openkeylet-install.sh
-bash /tmp/openkeylet-install.sh --json
+# On macOS or Linux Desktop, include `--launch` so the GUI opens on the user's desktop right after setup (omit on headless Linux servers):
+bash /tmp/openkeylet-install.sh --json --launch
 rm -f /tmp/openkeylet-install.sh
 ```
 
@@ -103,7 +104,7 @@ Useful optional flags:
 - `--client <id>` — Connect only specific client(s): `codex`, `claude-code`, `cursor`, `opencode`, `antigravity`, `deepseek-harness`
 - `--no-connect` — Install binary only without editing agent configs
 - `--shortcut` — Create a desktop shortcut (Linux GUI)
-- `--launch` — Open the desktop GUI after setup finishes
+- `--launch` / `--no-launch` — Open (or suppress opening) the desktop GUI after setup finishes (interactive desktop installs launch automatically by default; `--json` runs launch only when `--launch` is passed)
 - `--require-signature` — Require Node.js Ed25519 signature verification (fail if `node` is absent)
 - `--update` — Update an existing installation in place via the built-in updater
 
@@ -112,16 +113,18 @@ Useful optional flags:
 ```powershell
 $script = Join-Path $env:TEMP "openkeylet-install.ps1"
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/omaekumiko2-create/OpenKeylet/main/scripts/install.ps1" -OutFile $script -UseBasicParsing
-powershell -NoProfile -ExecutionPolicy Bypass -File $script -Shortcut -Json
+powershell -NoProfile -ExecutionPolicy Bypass -File $script -Shortcut -Launch -Json
 Remove-Item -LiteralPath $script -Force -ErrorAction SilentlyContinue
 ```
 
 Useful optional flags:
 - `-Client codex,claude-code` — Connect only specific client(s)
 - `-NoConnect` — Install binary only without editing agent configs
-- `-Launch` — Launch the desktop GUI after setup finishes
+- `-Launch` / `-NoLaunch` — Open (or suppress opening) the desktop GUI after setup finishes (interactive installs launch automatically by default; `-Json` runs launch only when `-Launch` is passed)
 - `-RequireSignature` — Require Node.js Ed25519 signature verification
 - `-Update` — Update an existing installation in place via the built-in updater
+
+*(Anytime later, the user can run `openkeylet open` in a terminal to pop open the desktop GUI without blocking their shell.)*
 
 ---
 

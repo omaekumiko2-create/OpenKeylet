@@ -119,6 +119,144 @@ pub fn is_wayland_session() -> bool {
     }
 }
 
+/// Launch the OpenKeylet desktop GUI in a fully detached process that never blocks
+/// the caller's terminal or inherits stdout/stderr pipe handles (critical for CLI
+/// invocations, installers, and AI agent shells on Windows/macOS/Linux).
+#[cfg(feature = "gui")]
+pub fn spawn_detached_gui(executable: &Path, extra_env: &[(&str, &str)]) -> Result<()> {
+    #[cfg(windows)]
+    {
+        return spawn_detached_gui_windows(executable, extra_env);
+    }
+
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+
+        #[cfg(target_os = "macos")]
+        if let Some(bundle) = macos_app_bundle(executable) {
+            let mut open_cmd = Command::new("/usr/bin/open");
+            if extra_env.iter().any(|(k, _)| *k == "OPENKEYLET_JUST_UPDATED") {
+                open_cmd.arg("-n");
+            } else {
+                open_cmd.arg("-a");
+            }
+            open_cmd
+                .arg(&bundle)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            for (k, v) in extra_env {
+                open_cmd.env(k, v);
+            }
+            open_cmd
+                .spawn()
+                .with_context(|| format!("Unable to open {}", bundle.display()))?;
+            return Ok(());
+        }
+
+        let mut command = Command::new(executable);
+        command
+            .arg("gui")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .process_group(0);
+        for (k, v) in extra_env {
+            command.env(k, v);
+        }
+        command
+            .spawn()
+            .with_context(|| format!("Unable to launch {}", executable.display()))?;
+        Ok(())
+    }
+}
+
+#[cfg(all(feature = "gui", windows))]
+fn spawn_detached_gui_windows(executable: &Path, extra_env: &[(&str, &str)]) -> Result<()> {
+    use std::collections::BTreeMap;
+    use std::ffi::{OsString, c_void};
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        CREATE_NEW_PROCESS_GROUP, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, DETACHED_PROCESS,
+        PROCESS_INFORMATION, STARTUPINFOW,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+
+    let exe_clean = strip_windows_verbatim_prefix(executable);
+    let app_w: Vec<u16> = OsString::from(&exe_clean)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut cmd_w: Vec<u16> = OsString::from(format!("\"{exe_clean}\" gui"))
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let env_block: Option<Vec<u16>> = if extra_env.is_empty() {
+        None
+    } else {
+        // Case-insensitive sorted environment block required by Win32 CreateProcessW.
+        let mut merged: BTreeMap<String, (OsString, OsString)> = BTreeMap::new();
+        for (k, v) in std::env::vars_os() {
+            merged.insert(k.to_string_lossy().to_ascii_uppercase(), (k, v));
+        }
+        for (k, v) in extra_env {
+            merged.insert(
+                k.to_ascii_uppercase(),
+                (OsString::from(k), OsString::from(v)),
+            );
+        }
+        let mut block = Vec::new();
+        for (_, (k, v)) in merged {
+            block.extend(k.encode_wide());
+            block.push(b'=' as u16);
+            block.extend(v.encode_wide());
+            block.push(0);
+        }
+        block.push(0);
+        Some(block)
+    };
+
+    let mut flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    let env_ptr = if let Some(ref block) = env_block {
+        flags |= CREATE_UNICODE_ENVIRONMENT;
+        Some(block.as_ptr() as *const c_void)
+    } else {
+        None
+    };
+
+    let si = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut pi = PROCESS_INFORMATION::default();
+
+    // SAFETY: All pointers reference live null-terminated UTF-16 buffers for the duration
+    // of `CreateProcessW`. `bInheritHandles = false` guarantees the detached GUI never
+    // inherits parent stdout/stderr pipes or vault lock handles.
+    unsafe {
+        CreateProcessW(
+            PCWSTR(app_w.as_ptr()),
+            Some(PWSTR(cmd_w.as_mut_ptr())),
+            None,
+            None,
+            false,
+            flags,
+            env_ptr,
+            PCWSTR::null(),
+            &si,
+            &mut pi,
+        )
+        .with_context(|| format!("Unable to launch {exe_clean}"))?;
+        let _ = CloseHandle(pi.hThread);
+        let _ = CloseHandle(pi.hProcess);
+    }
+    Ok(())
+}
+
 /// Apply native OS rounded window corners (`DWMWCP_ROUND` on Windows 11,
 /// transparent `NSWindow` + `CALayer` corner mask on macOS).
 #[cfg(all(feature = "gui", windows))]

@@ -379,38 +379,12 @@ fn emit_agent_report(
 }
 
 #[cfg(feature = "gui")]
-fn launch_gui_detached(executable: &Path) -> Result<()> {
-    use anyhow::Context;
-    use std::process::{Command, Stdio};
+pub(super) fn launch_gui_detached_default() -> Result<()> {
+    let executable = platform::launcher_executable()?;
+    launch_gui_detached(&executable)
+}
 
-    #[cfg(target_os = "macos")]
-    if let Some(bundle) = platform::macos_app_bundle(executable) {
-        Command::new("/usr/bin/open")
-            .arg("-a")
-            .arg(&bundle)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .with_context(|| format!("Unable to open {}", bundle.display()))?;
-        return Ok(());
-    }
-
-    let mut command = Command::new(executable);
-    command
-        .arg("gui")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    }
-    command
-        .spawn()
-        .with_context(|| format!("Unable to launch {}", executable.display()))?;
-    Ok(())
+#[cfg(feature = "gui")]
+pub(super) fn launch_gui_detached(executable: &Path) -> Result<()> {
+    platform::spawn_detached_gui(executable, &[])
 }

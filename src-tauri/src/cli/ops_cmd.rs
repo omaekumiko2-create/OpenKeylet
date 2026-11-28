@@ -52,6 +52,19 @@ pub async fn run_update(vault: &Vault, action: UpdateCommand) -> Result<()> {
             restart_required = synced.iter().any(|item| item.ok && item.client.restart_required);
             agent_sync = Some(serde_json::to_value(&synced)?);
         }
+        #[cfg_attr(not(feature = "gui"), allow(unused_mut))]
+        let mut effective_relaunch = false;
+        #[cfg_attr(not(feature = "gui"), allow(unused_mut))]
+        let mut relaunch_warning: Option<String> = None;
+        if relaunch {
+            #[cfg(feature = "gui")]
+            {
+                match super::agent_cmd::launch_gui_detached(&executable) {
+                    Ok(()) => effective_relaunch = true,
+                    Err(error) => relaunch_warning = Some(error.to_string()),
+                }
+            }
+        }
         if json {
             println!(
                 "{}",
@@ -64,7 +77,8 @@ pub async fn run_update(vault: &Vault, action: UpdateCommand) -> Result<()> {
                     "platform": outcome.status.platform,
                     "executable": executable.to_string_lossy(),
                     "signatureVerified": outcome.status.signature_verified,
-                    "relaunchRequested": false,
+                    "relaunchRequested": effective_relaunch,
+                    "relaunchWarning": relaunch_warning,
                     "agentSync": agent_sync,
                     "restartRequired": restart_required,
                 }))?
@@ -74,6 +88,9 @@ pub async fn run_update(vault: &Vault, action: UpdateCommand) -> Result<()> {
                 "OpenKeylet {} is already up to date.",
                 outcome.status.current_version
             );
+            if let Some(warning) = relaunch_warning {
+                eprintln!("Warning: unable to open OpenKeylet GUI ({warning}).");
+            }
             if restart_required {
                 println!(
                     "Managed agent rules were refreshed; restart your AI agent session to load them."

@@ -2,7 +2,7 @@
 
 **English** · [简体中文](SECURITY.zh-CN.md)
 
-OpenKeylet is an open-source, local-first autonomous secret vault exposed through local stdio MCP and provided as-is without security warranties. It is **not** a hardened password vault designed to stop a determined local attacker; its goal is to let Agents store, generate, and use credentials automatically and seamlessly while reducing accidental plaintext leaks into model context, API relays, shell history, and public repositories.
+OpenKeylet is an open-source, local-first autonomous secret vault exposed through local stdio MCP and provided as-is without security warranties. It is **not** a hardened password vault designed to stop a determined local attacker; it is built to let your Agents store, generate, and use credentials automatically and seamlessly while reducing accidental plaintext leaks into model context, API relays, shell history, and public repositories.
 
 ## Security goals
 
@@ -35,7 +35,7 @@ MCP tool annotations are descriptive hints. OpenKeylet enforces its actual restr
 
 ## Action boundaries
 
-OpenKeylet's MCP tools, in particular `terminal_*`, `ssh_*`, `http_send`, and `secret_write_file`, run with the desktop user's permissions in the OpenKeylet process. They run outside any sandbox or command-approval system that the Agent client applies to its own shell, and `terminal_run` works even when no item is involved. Keep per-tool approval enabled for these tools in the Agent client rather than blanket-allowing the OpenKeylet server.
+OpenKeylet's MCP tools, in particular `terminal_*`, `ssh_*`, `http_send`, and `secret_write_file`, run with your desktop user's permissions in the OpenKeylet process. They run outside any sandbox or command-approval system that the Agent client applies to its own shell, and `terminal_run` works even when no item is involved. Keep per-tool approval enabled for these tools in the Agent client rather than blanket-allowing the OpenKeylet server.
 
 ### Browser and desktop fill
 
